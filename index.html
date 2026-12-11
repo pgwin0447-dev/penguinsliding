@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>펭귄 슬라이딩 - 파스텔 설원 어드벤처</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 귀여운 둥근 한글 폰트 (Jua & Noto Sans KR) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        /* 전체 화면 및 터치 스크롤 방지 설정 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: linear-gradient(180deg, #E0F4FF 0%, #F4FBFF 100%);
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+            touch-action: none; /* 모바일 스와이프/스크롤 방지 */
+        }
+
+        /* 게임 캔버스 스타일 */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* 파스텔 카드 및 3D 버튼 애니메이션 */
+        .pastel-card {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border: 4px solid #BAE6FD;
+            box-shadow: 0 12px 30px rgba(14, 165, 233, 0.18), inset 0 2px 0 rgba(255, 255, 255, 1);
+        }
+
+        .btn-cute {
+            transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease;
+            box-shadow: 0 6px 0 #0284C7, 0 10px 20px rgba(2, 132, 199, 0.25);
+        }
+
+        .btn-cute:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #0284C7, 0 12px 24px rgba(2, 132, 199, 0.3);
+        }
+
+        .btn-cute:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #0284C7, 0 4px 10px rgba(2, 132, 199, 0.2);
+        }
+
+        .btn-pink {
+            box-shadow: 0 6px 0 #DB2777, 0 10px 20px rgba(219, 39, 119, 0.25);
+        }
+
+        .btn-pink:hover {
+            box-shadow: 0 8px 0 #DB2777, 0 12px 24px rgba(219, 39, 119, 0.3);
+        }
+
+        .btn-pink:active {
+            box-shadow: 0 2px 0 #DB2777, 0 4px 10px rgba(219, 39, 119, 0.2);
+        }
+
+        /* 둥둥 떠다니는 타이틀 애니메이션 */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        /* 신기록 배지 반짝임 */
+        @keyframes pulseBadge {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+
+        .animate-badge {
+            animation: pulseBadge 1.5s ease-in-out infinite;
+        }
+
+        /* 피버 게이지 무지개 반짝임 */
+        @keyframes feverShimmer {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .fever-bar-active {
+            background: linear-gradient(90deg, #FBBF24, #F472B6, #38BDF8, #34D399, #FBBF24);
+            background-size: 200% 200%;
+            animation: feverShimmer 1.2s linear infinite;
+        }
+
+        /* 상점 스크롤바 깔끔하게 처리 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(224, 242, 254, 0.5);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #7DD3FC;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full flex items-center justify-center">
+
+    <!-- 게임 캔버스 (반응형 전체 화면) -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 HUD (플레이 중 및 대기 중 항상 표시) -->
+    <div id="hudLayer" class="fixed top-0 left-0 right-0 p-3 sm:p-5 flex items-start justify-between pointer-events-none z-10 gap-2">
+        <!-- 왼쪽: 점수, 최고 기록, 물고기(피버) 게이지 -->
+        <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- 현재 점수 -->
+                <div class="bg-white/90 backdrop-blur-md border-2 border-sky-200 rounded-2xl px-3.5 py-1.5 sm:px-4 sm:py-2 shadow-sm flex items-center gap-2">
+                    <span class="text-lg sm:text-2xl">🧊</span>
+                    <div>
+                        <div class="text-[10px] sm:text-xs text-sky-500 font-sans font-bold leading-none">SCORE</div>
+                        <div id="scoreDisplay" class="text-lg sm:text-2xl text-slate-700 leading-tight">0</div>
+                    </div>
+                </div>
+
+                <!-- 최고 기록 -->
+                <div class="bg-white/90 backdrop-blur-md border-2 border-amber-200 rounded-2xl px-3.5 py-1.5 sm:px-4 sm:py-2 shadow-sm flex items-center gap-2">
+                    <span class="text-lg sm:text-2xl">👑</span>
+                    <div>
+                        <div class="text-[10px] sm:text-xs text-amber-500 font-sans font-bold leading-none">BEST</div>
+                        <div id="bestScoreDisplay" class="text-lg sm:text-2xl text-slate-700 leading-tight">0</div>
+                    </div>
+                </div>
+
+                <!-- 누적 보유 물고기 배지 -->
+                <div class="bg-white/90 backdrop-blur-md border-2 border-yellow-200 rounded-2xl px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-sm flex items-center gap-1.5">
+                    <span class="text-lg sm:text-xl">🐟</span>
+                    <div>
+                        <div class="text-[10px] sm:text-xs text-amber-600 font-sans font-bold leading-none">FISH</div>
+                        <div id="totalFishHudDisplay" class="text-base sm:text-xl text-slate-700 leading-tight">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 물고기 10개 피버(부스터) 게이지 바 -->
+            <div id="feverHudBox" class="bg-white/90 backdrop-blur-md border-2 border-amber-200 rounded-2xl px-3.5 py-2 shadow-sm w-56 sm:w-64 transition-all">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span id="feverLabel" class="text-amber-600 font-bold flex items-center gap-1">
+                        🔥 피버 게이지
+                    </span>
+                    <span id="feverCountText" class="text-slate-600 font-sans font-bold">0 / 10</span>
+                </div>
+                <div class="w-full h-3 bg-amber-100/80 rounded-full overflow-hidden p-0.5 border border-amber-200/70">
+                    <div id="feverBarFill" class="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 날씨/시간대 배지 & 사운드 음소거 토글 버튼 -->
+        <div class="flex items-center gap-2">
+            <!-- 현재 시간대 및 날씨 상태 배지 -->
+            <div id="weatherBadge" class="bg-white/90 backdrop-blur-md border-2 border-sky-200 rounded-2xl px-3 py-2 shadow-sm flex items-center gap-1.5 text-slate-700 text-xs sm:text-sm">
+                <span id="weatherIcon" class="text-base sm:text-lg">☀️</span>
+                <span id="weatherName" class="hidden sm:inline font-bold">맑은 낮</span>
+            </div>
+
+            <!-- 사운드 음소거 토글 버튼 -->
+            <button id="muteBtn" aria-label="사운드 음소거 토글" class="pointer-events-auto bg-white/90 hover:bg-white active:scale-95 transition-all border-2 border-sky-200 rounded-2xl p-2.5 sm:p-3 shadow-sm text-sky-600 flex items-center justify-center cursor-pointer">
+                <!-- 스피커 켜짐 아이콘 -->
+                <svg id="iconSoundOn" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+                </svg>
+                <!-- 스피커 꺼짐 아이콘 -->
+                <svg id="iconSoundOff" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 hidden text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- 피버 모드 발동 중앙 배너 알림 -->
+    <div id="feverBanner" class="fixed top-28 sm:top-32 left-0 right-0 flex justify-center pointer-events-none opacity-0 scale-90 transition-all duration-300 z-10">
+        <div class="bg-gradient-to-r from-amber-400 via-pink-500 to-sky-400 text-white px-6 py-2 rounded-full border-2 border-white shadow-xl text-lg sm:text-2xl tracking-wide drop-shadow">
+            ⚡ FEVER BOOST! 무적 질주! ⚡
+        </div>
+    </div>
+
+    <!-- 모바일 터치 가이드 힌트 (플레이 시작 직후 잠깐 표시) -->
+    <div id="touchHint" class="fixed bottom-8 left-0 right-0 flex justify-center pointer-events-none opacity-0 transition-opacity duration-500 z-10">
+        <div class="bg-slate-800/60 backdrop-blur-sm text-white text-sm sm:text-base px-5 py-2 rounded-full flex items-center gap-2 shadow-lg">
+            <span>👈 좌우로 드래그하거나 터치해서 피하세요! 👉</span>
+        </div>
+    </div>
+
+    <!-- 시작 화면 오버레이 -->
+    <div id="startScreen" class="fixed inset-0 bg-sky-900/20 backdrop-blur-[3px] flex items-center justify-center p-4 z-20">
+        <div class="pastel-card rounded-3xl p-5 sm:p-7 max-w-md w-full text-center relative overflow-hidden">
+            <!-- 상단 장식 눈송이 배경 -->
+            <div class="absolute -top-6 -left-6 w-24 h-24 bg-sky-100 rounded-full opacity-60 pointer-events-none"></div>
+            <div class="absolute -bottom-8 -right-8 w-28 h-28 bg-pink-100 rounded-full opacity-60 pointer-events-none"></div>
+
+            <!-- 장착 중인 펭귄 스킨 실시간 미리보기 캔버스 -->
+            <div class="animate-float mx-auto w-28 h-28 sm:w-32 sm:h-32 mb-1 flex items-center justify-center relative">
+                <canvas id="previewPenguinCanvas" width="140" height="140" class="w-full h-full drop-shadow-md"></canvas>
+            </div>
+            <div id="equippedSkinBadge" class="inline-block bg-pink-100 text-pink-600 text-xs px-3 py-0.5 rounded-full mb-1 font-sans font-bold">
+                착용 중: 기본 아기 펭귄
+            </div>
+
+            <!-- 게임 타이틀 -->
+            <h1 class="text-4xl sm:text-5xl text-slate-700 tracking-tight mb-3 drop-shadow-sm">
+                펭귄 <span class="text-sky-500">슬라이딩</span>
+            </h1>
+
+            <!-- 조작법 안내 카드 -->
+            <div class="bg-sky-50/90 border-2 border-sky-100 rounded-2xl p-3.5 mb-4 text-left space-y-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-white border border-sky-200 rounded-xl w-8 h-8 flex items-center justify-center text-base shadow-xs shrink-0">⌨️</span>
+                    <div class="text-xs sm:text-sm text-slate-600">
+                        <span class="text-sky-600 font-bold">PC / 모바일:</span> 방향키(◀▶) 또는 화면 터치·드래그
+                    </div>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-white border border-sky-200 rounded-xl w-8 h-8 flex items-center justify-center text-base shadow-xs shrink-0">🔥</span>
+                    <div class="text-xs sm:text-sm text-slate-600">
+                        <span class="text-amber-500 font-bold">물고기 10마리:</span> 6초간 무적 피버 질주 & 장애물 파괴!
+                    </div>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-white border border-sky-200 rounded-xl w-8 h-8 flex items-center justify-center text-base shadow-xs shrink-0">🌈</span>
+                    <div class="text-xs sm:text-sm text-slate-600">
+                        <span class="text-purple-500 font-bold">설원 여행:</span> 낮 → 노을 → 오로라 밤 → 눈보라 순환!
+                    </div>
+                </div>
+            </div>
+
+            <!-- 버튼 영역: 게임 시작 + 펭귄 상점 -->
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="openShopFromStartBtn" class="btn-cute btn-pink sm:w-2/5 bg-gradient-to-b from-pink-400 to-pink-500 text-white text-xl sm:text-2xl py-3.5 rounded-2xl cursor-pointer flex items-center justify-center gap-1.5">
+                    <span>🛍️ 상점</span>
+                </button>
+                <button id="startBtn" class="btn-cute sm:w-3/5 bg-gradient-to-b from-sky-400 to-sky-500 text-white text-2xl sm:text-3xl py-3.5 rounded-2xl cursor-pointer flex items-center justify-center gap-1.5">
+                    <span>게임 시작! 🛷</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 게임 오버 화면 오버레이 -->
+    <div id="gameOverScreen" class="fixed inset-0 bg-slate-900/30 backdrop-blur-[4px] hidden items-center justify-center p-4 z-20">
+        <div class="pastel-card rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center relative">
+            <!-- 신기록 달성 배지 -->
+            <div id="newRecordBadge" class="hidden animate-badge bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-300 text-amber-900 text-sm sm:text-base px-4 py-1 rounded-full border-2 border-white shadow-md mb-2 mx-auto w-fit">
+                🎉 최고 기록 경신! 🎉
+            </div>
+
+            <div class="text-5xl mb-2">💫🐧💦</div>
+            <h2 class="text-3xl sm:text-4xl text-slate-700 mb-4">앗! 쿵 했어요!</h2>
+
+            <!-- 최종 결과 박스 -->
+            <div class="bg-slate-50 border-2 border-sky-100 rounded-2xl p-4 mb-5 space-y-2.5">
+                <div class="flex justify-between items-center border-b border-slate-200/70 pb-2">
+                    <span class="text-slate-500 text-base sm:text-lg">최종 점수</span>
+                    <span id="finalScore" class="text-2xl sm:text-3xl text-sky-500">0</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-200/70 pb-2">
+                    <span class="text-slate-500 text-base sm:text-lg">이번 판 물고기</span>
+                    <span id="finalFish" class="text-xl sm:text-2xl text-amber-500">+0 마리 🐟</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-200/70 pb-2">
+                    <span class="text-slate-500 text-base sm:text-lg">보유 물고기 재화</span>
+                    <span id="finalTotalFish" class="text-lg sm:text-xl text-amber-600">0 마리 🐟</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 text-base sm:text-lg">최고 기록</span>
+                    <span id="finalBestScore" class="text-xl sm:text-2xl text-slate-700">0</span>
+                </div>
+            </div>
+
+            <!-- 다시 하기 & 상점 버튼 -->
+            <div class="flex gap-3">
+                <button id="openShopFromOverBtn" class="btn-cute bg-gradient-to-b from-amber-400 to-amber-500 text-white text-xl py-3.5 px-4 rounded-2xl cursor-pointer shrink-0" style="box-shadow: 0 6px 0 #D97706, 0 10px 20px rgba(217, 119, 6, 0.25);">
+                    🛍️ 상점
+                </button>
+                <button id="restartBtn" class="btn-cute btn-pink flex-1 bg-gradient-to-b from-pink-400 to-pink-500 text-white text-2xl sm:text-3xl py-3.5 rounded-2xl cursor-pointer">
+                    다시 하기 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 펭귄 스킨 상점 모달 오버레이 -->
+    <div id="shopModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[5px] hidden items-center justify-center p-4 z-30">
+        <div class="pastel-card rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[88vh] flex flex-col relative">
+            <!-- 상점 헤더 -->
+            <div class="flex items-center justify-between border-b-2 border-sky-100 pb-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl sm:text-3xl">🛍️</span>
+                    <h2 class="text-2xl sm:text-3xl text-slate-700">펭귄 스킨 상점</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- 보유 물고기 잔액 표시 -->
+                    <div class="bg-amber-100 border-2 border-amber-300 rounded-2xl px-3 py-1 flex items-center gap-1.5">
+                        <span class="text-lg">🐟</span>
+                        <span id="shopWalletDisplay" class="text-lg sm:text-xl text-amber-800">0</span>
+                    </div>
+                    <!-- 닫기 버튼 -->
+                    <button id="closeShopBtn" class="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-600 rounded-xl w-9 h-9 flex items-center justify-center font-sans font-bold text-lg cursor-pointer transition-all">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- 상점 안내 메시지 박스 (alert 대신 사용) -->
+            <div id="shopToast" class="hidden mb-3 px-4 py-2 rounded-2xl text-sm sm:text-base text-center font-bold transition-all"></div>
+
+            <!-- 스킨 목록 그리드 (스크롤 가능) -->
+            <div id="skinGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto custom-scroll pr-1 pb-2 flex-1">
+                <!-- JS로 동적 렌더링 -->
+            </div>
+
+            <!-- 하단 닫기 버튼 -->
+            <div class="mt-4 pt-3 border-t-2 border-sky-100">
+                <button id="closeShopBottomBtn" class="btn-cute w-full bg-gradient-to-b from-sky-400 to-sky-500 text-white text-xl py-3 rounded-2xl cursor-pointer">
+                    옷장 닫기 ✨
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 사운드 매니저 (Web Audio API 기반 합성 효과음 - 외부 오디오 파일 불필요)
+         * ============================================================================
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.isMuted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                return this.isMuted;
+            }
+
+            // 경쾌한 버튼 클릭음
+            playClick() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+
+            // 물고기 아이템 획득 효과음
+            playFish() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [880, 1174.66, 1318.51];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+
+                        gain.gain.setValueAtTime(0.16, now + idx * 0.045);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.16);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+
+                        osc.start(now + idx * 0.045);
+                        osc.stop(now + idx * 0.045 + 0.17);
+                    });
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+
+            // 피버(부스터) 모드 발동 팡파르 효과음
+            playFeverStart() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5 E5 G5 C6 E6
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+
+                        gain.gain.setValueAtTime(0.2, now + idx * 0.055);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.25);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+
+                        osc.start(now + idx * 0.055);
+                        osc.stop(now + idx * 0.055 + 0.26);
+                    });
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+
+            // 피버 상태에서 장애물 산산조각 파괴 효과음
+            playSmash() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [660, 990];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+                        osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + idx * 0.04 + 0.11);
+
+                        gain.gain.setValueAtTime(0.12, now + idx * 0.04);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.04 + 0.12);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+
+                        osc.start(now + idx * 0.04);
+                        osc.stop(now + idx * 0.04 + 0.13);
+                    });
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+
+            // 상점 구매 완료 효과음
+            playPurchase() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [587.33, 880, 1174.66];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+                        gain.gain.setValueAtTime(0.18, now + idx * 0.06);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.2);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + idx * 0.06);
+                        osc.stop(now + idx * 0.06 + 0.21);
+                    });
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+
+            // 일반 상태 장애물 충돌 효과음
+            playCrash() {
+                if (this.isMuted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.28);
+
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } catch (e) {
+                    console.warn('Audio play error:', e);
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. 펭귄 스킨 데이터 카탈로그 & 영구 저장소 관리
+         * ============================================================================
+         */
+        const PENGUIN_SKINS = [
+            {
+                id: 'baby',
+                name: '기본 아기 펭귄',
+                desc: '클래식 파스텔 네이비 & 크림 배',
+                price: 0,
+                bodyColor: '#334155',
+                bellyColor: '#FFFFFF',
+                cheekColor: 'rgba(251, 113, 133, 0.75)',
+                beakColor: '#FBBF24',
+                accessory: 'none'
+            },
+            {
+                id: 'strawberry',
+                name: '딸기 목도리 펭귄',
+                desc: '포근한 핑크 털실 목도리를 두른 펭귄',
+                price: 15,
+                bodyColor: '#334155',
+                bellyColor: '#FFF1F2',
+                cheekColor: 'rgba(244, 63, 94, 0.8)',
+                beakColor: '#FBBF24',
+                accessory: 'scarf'
+            },
+            {
+                id: 'emperor',
+                name: '황제펭귄',
+                desc: '노란빛 뺨 무늬와 황금 왕관을 쓴 위풍당당 펭귄',
+                price: 30,
+                bodyColor: '#1E293B',
+                bellyColor: '#FEF9C3',
+                cheekColor: 'rgba(250, 204, 21, 0.9)',
+                beakColor: '#F97316',
+                accessory: 'crown'
+            },
+            {
+                id: 'cool',
+                name: '선글라스 쿨펭귄',
+                desc: '힙한 선글라스와 민트 헤드폰을 쓴 펭귄',
+                price: 50,
+                bodyColor: '#3B4252',
+                bellyColor: '#FFFFFF',
+                cheekColor: 'rgba(56, 189, 248, 0.65)',
+                beakColor: '#FBBF24',
+                accessory: 'sunglasses'
+            },
+            {
+                id: 'santa',
+                name: '산타 펭귄',
+                desc: '빨간 산타 모자와 하얀 방울을 단 겨울 펭귄',
+                price: 80,
+                bodyColor: '#334155',
+                bellyColor: '#FFFFFF',
+                cheekColor: 'rgba(251, 113, 133, 0.85)',
+                beakColor: '#F59E0B',
+                accessory: 'santa'
+            },
+            {
+                id: 'aurora',
+                name: '오로라 요정 펭귄',
+                desc: '파스텔 보라/민트 빛깔과 요정 날개 전설 스킨',
+                price: 120,
+                bodyColor: '#6D28D9',
+                bellyColor: '#F0FDFA',
+                cheekColor: 'rgba(167, 243, 208, 0.9)',
+                beakColor: '#FDE047',
+                accessory: 'aurora'
+            }
+        ];
+
+        // 로컬 스토리지 키
+        const STORAGE_BEST_KEY = 'penguin_sliding_best_v1';
+        const STORAGE_FISH_WALLET_KEY = 'penguin_sliding_wallet_v1';
+        const STORAGE_UNLOCKED_SKINS_KEY = 'penguin_sliding_unlocked_v1';
+        const STORAGE_EQUIPPED_SKIN_KEY = 'penguin_sliding_equipped_v1';
+
+        let bestScore = parseInt(localStorage.getItem(STORAGE_BEST_KEY) || '0', 10);
+        let totalFishWallet = parseInt(localStorage.getItem(STORAGE_FISH_WALLET_KEY) || '0', 10);
+        let unlockedSkins = JSON.parse(localStorage.getItem(STORAGE_UNLOCKED_SKINS_KEY) || '["baby"]');
+        let equippedSkinId = localStorage.getItem(STORAGE_EQUIPPED_SKIN_KEY) || 'baby';
+
+        function saveShopData() {
+            localStorage.setItem(STORAGE_FISH_WALLET_KEY, totalFishWallet.toString());
+            localStorage.setItem(STORAGE_UNLOCKED_SKINS_KEY, JSON.stringify(unlockedSkins));
+            localStorage.setItem(STORAGE_EQUIPPED_SKIN_KEY, equippedSkinId);
+            updateWalletDisplays();
+        }
+
+        function getEquippedSkin() {
+            return PENGUIN_SKINS.find(s => s.id === equippedSkinId) || PENGUIN_SKINS[0];
+        }
+
+        /**
+         * ============================================================================
+         * 3. 게임 핵심 설정 및 DOM 참조
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundManager();
+
+        // UI DOM 요소
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const bestScoreDisplay = document.getElementById('bestScoreDisplay');
+        const totalFishHudDisplay = document.getElementById('totalFishHudDisplay');
+        const feverHudBox = document.getElementById('feverHudBox');
+        const feverLabel = document.getElementById('feverLabel');
+        const feverCountText = document.getElementById('feverCountText');
+        const feverBarFill = document.getElementById('feverBarFill');
+        const feverBanner = document.getElementById('feverBanner');
+
+        const weatherBadge = document.getElementById('weatherBadge');
+        const weatherIcon = document.getElementById('weatherIcon');
+        const weatherName = document.getElementById('weatherName');
+
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const iconSoundOn = document.getElementById('iconSoundOn');
+        const iconSoundOff = document.getElementById('iconSoundOff');
+        const touchHint = document.getElementById('touchHint');
+
+        const previewPenguinCanvas = document.getElementById('previewPenguinCanvas');
+        const previewCtx = previewPenguinCanvas.getContext('2d');
+        const equippedSkinBadge = document.getElementById('equippedSkinBadge');
+
+        const finalScoreEl = document.getElementById('finalScore');
+        const finalFishEl = document.getElementById('finalFish');
+        const finalTotalFishEl = document.getElementById('finalTotalFish');
+        const finalBestScoreEl = document.getElementById('finalBestScore');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+
+        // 상점 DOM 요소
+        const shopModal = document.getElementById('shopModal');
+        const openShopFromStartBtn = document.getElementById('openShopFromStartBtn');
+        const openShopFromOverBtn = document.getElementById('openShopFromOverBtn');
+        const closeShopBtn = document.getElementById('closeShopBtn');
+        const closeShopBottomBtn = document.getElementById('closeShopBottomBtn');
+        const shopWalletDisplay = document.getElementById('shopWalletDisplay');
+        const skinGrid = document.getElementById('skinGrid');
+        const shopToast = document.getElementById('shopToast');
+
+        function updateWalletDisplays() {
+            bestScoreDisplay.textContent = bestScore.toLocaleString();
+            totalFishHudDisplay.textContent = totalFishWallet.toLocaleString();
+            shopWalletDisplay.textContent = totalFishWallet.toLocaleString();
+            finalTotalFishEl.textContent = `${totalFishWallet.toLocaleString()} 마리 🐟`;
+            const skin = getEquippedSkin();
+            equippedSkinBadge.textContent = `착용 중: ${skin.name}`;
+        }
+        updateWalletDisplays();
+
+        // 게임 상태 변수
+        let gameState = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // 게임 진행 수치
+        let score = 0;
+        let distanceScore = 0; // 미터(m) 단위 주행 거리 겸용
+        let bonusScore = 0;    // 물고기(+50) 및 피버 파괴(+30) 보너스 점수
+        let fishCount = 0;     // 이번 판 획득 물고기 수
+        let gameSpeed = 370;
+        let baseSpeed = 370;
+        const maxSpeed = 950;
+        let elapsedTime = 0;
+        let screenShake = 0;
+
+        // 피버(부스터) 모드 상태
+        const FEVER_TARGET = 10;
+        const FEVER_DURATION = 6.0;
+        let feverFishProgress = 0; // 0 ~ 10
+        let isFever = false;
+        let feverTimer = 0;
+
+        // 펭귄 플레이어 객체
+        const penguin = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            width: 44,
+            height: 62,
+            tilt: 0,
+            wobble: 0
+        };
+
+        // 입력 상태
+        const input = {
+            left: false,
+            right: false,
+            isDragging: false,
+            dragStartX: 0,
+            penguinStartX: 0,
+            touchSide: 0
+        };
+
+        // 오브젝트 배열
+        let obstacles = [];
+        let fishes = [];
+        let particles = [];
+        let trailPoints = [];
+        let floatingTexts = [];
+        let bgSnowflakes = [];
+        let snowRipples = [];
+        let nightStars = [];
+
+        // 스폰 타이머
+        let obstacleSpawnTimer = 0;
+        let fishSpawnTimer = 0;
+
+        /**
+         * ============================================================================
+         * 4. 날씨 및 시간대 변화 시스템 (거리 기반 부드러운 색상 보간 & 환경 연출)
+         * ============================================================================
+         */
+        const WEATHER_STAGES = [
+            {
+                id: 'day',
+                name: '맑은 낮',
+                icon: '☀️',
+                skyTop: [223, 243, 255],    // #DFF3FF
+                skyMid: [242, 250, 255],    // #F2FAFF
+                groundBot: [255, 255, 255], // #FFFFFF
+                rippleColor: [186, 230, 253],
+                trailColor: [147, 197, 253],
+                starAlpha: 0,
+                auroraAlpha: 0,
+                blizzardFactor: 0
+            },
+            {
+                id: 'sunset',
+                name: '포근한 노을',
+                icon: '🌅',
+                skyTop: [253, 186, 116],    // 파스텔 피치 오렌지
+                skyMid: [251, 207, 232],    // 파스텔 핑크 라벤더
+                groundBot: [255, 241, 242], // 핑크빛 설원 반사광
+                rippleColor: [244, 114, 182],
+                trailColor: [251, 146, 60],
+                starAlpha: 0.15,
+                auroraAlpha: 0,
+                blizzardFactor: 0
+            },
+            {
+                id: 'aurora',
+                name: '오로라 밤',
+                icon: '🌌',
+                skyTop: [30, 27, 75],       // 깊은 파스텔 인디고 밤하늘
+                skyMid: [67, 56, 202],      // 몽환적 보라빛 하늘
+                groundBot: [224, 231, 255], // 푸른 달빛 설원
+                rippleColor: [129, 140, 248],
+                trailColor: [52, 211, 153],
+                starAlpha: 0.95,
+                auroraAlpha: 0.85,
+                blizzardFactor: 0
+            },
+            {
+                id: 'blizzard',
+                name: '강한 눈보라',
+                icon: '🌨️',
+                skyTop: [148, 163, 184],    // 회푸른 눈구름 하늘
+                skyMid: [203, 213, 225],    // 차가운 은빛 하늘
+                groundBot: [241, 245, 249], // 눈보라 설원
+                rippleColor: [148, 163, 184],
+                trailColor: [125, 211, 252],
+                starAlpha: 0,
+                auroraAlpha: 0,
+                blizzardFactor: 1.0
+            }
+        ];
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        function lerpColor(c1, c2, t) {
+            return [
+                Math.round(lerp(c1[0], c2[0], t)),
+                Math.round(lerp(c1[1], c2[1], t)),
+                Math.round(lerp(c1[2], c2[2], t))
+            ];
+        }
+
+        function rgbStr(c, alpha = 1) {
+            return alpha < 1 ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})` : `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+        }
+
+        let currentWeatherId = 'day';
+
+        // 현재 주행 거리(distanceScore)에 따른 날씨 스테이지 및 보간 상태 계산
+        // 0~400m: 맑은 낮 / 400~900m: 포근한 노을 / 900~1400m: 오로라 밤 / 1400~1900m: 강한 눈보라 (1900m 이후 순환)
+        function getInterpolatedWeather(dist) {
+            const cycleLength = 1900;
+            const d = dist % cycleLength;
+
+            let stageIdx = 0;
+            let nextIdx = 1;
+            let blend = 0;
+            const transitionSpan = 110; // 110m 구간 동안 색감이 서서히 전환
+
+            if (d < 400) {
+                stageIdx = 0; nextIdx = 1;
+                blend = Math.max(0, (d - (400 - transitionSpan)) / transitionSpan);
+            } else if (d < 900) {
+                stageIdx = 1; nextIdx = 2;
+                blend = Math.max(0, (d - (900 - transitionSpan)) / transitionSpan);
+            } else if (d < 1400) {
+                stageIdx = 2; nextIdx = 3;
+                blend = Math.max(0, (d - (1400 - transitionSpan)) / transitionSpan);
+            } else {
+                stageIdx = 3; nextIdx = 0;
+                blend = Math.max(0, (d - (1900 - transitionSpan)) / transitionSpan);
+            }
+
+            const s1 = WEATHER_STAGES[stageIdx];
+            const s2 = WEATHER_STAGES[nextIdx];
+            const activeStage = blend > 0.5 ? s2 : s1;
+
+            // HUD 배지 업데이트
+            if (currentWeatherId !== activeStage.id) {
+                currentWeatherId = activeStage.id;
+                weatherIcon.textContent = activeStage.icon;
+                weatherName.textContent = activeStage.name;
+            }
+
+            return {
+                skyTop: lerpColor(s1.skyTop, s2.skyTop, blend),
+                skyMid: lerpColor(s1.skyMid, s2.skyMid, blend),
+                groundBot: lerpColor(s1.groundBot, s2.groundBot, blend),
+                rippleColor: lerpColor(s1.rippleColor, s2.rippleColor, blend),
+                trailColor: lerpColor(s1.trailColor, s2.trailColor, blend),
+                starAlpha: lerp(s1.starAlpha, s2.starAlpha, blend),
+                auroraAlpha: lerp(s1.auroraAlpha, s2.auroraAlpha, blend),
+                blizzardFactor: lerp(s1.blizzardFactor, s2.blizzardFactor, blend)
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 5. 반응형 캔버스 리사이즈 및 초기 환경 세팅
+         * ============================================================================
+         */
+        function resizeCanvas() {
+            const prevWidth = width;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            penguin.y = Math.max(155, Math.min(height * 0.28, 235));
+
+            if (prevWidth > 0 && penguin.x > 0) {
+                penguin.x = (penguin.x / prevWidth) * width;
+            } else {
+                penguin.x = width / 2;
+            }
+
+            if (snowRipples.length === 0) {
+                for (let i = 0; i < 18; i++) {
+                    snowRipples.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        w: 40 + Math.random() * 70,
+                        alpha: 0.22 + Math.random() * 0.3
+                    });
+                }
+            }
+
+            if (bgSnowflakes.length === 0) {
+                for (let i = 0; i < 65; i++) {
+                    bgSnowflakes.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        r: 2 + Math.random() * 3.5,
+                        speedY: 35 + Math.random() * 65,
+                        drift: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            if (nightStars.length === 0) {
+                for (let i = 0; i < 45; i++) {
+                    nightStars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * (height * 0.45),
+                        r: 1 + Math.random() * 2.2,
+                        twinklePhase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * ============================================================================
+         * 6. 입력 이벤트 리스너 (PC 키보드 & 모바일 터치)
+         * ============================================================================
+         */
+        window.addEventListener('keydown', (e) => {
+            if (!shopModal.classList.contains('hidden')) {
+                if (e.code === 'Escape') closeShopModal();
+                return;
+            }
+
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                input.left = true;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                input.right = true;
+            }
+            if ((e.code === 'Space' || e.code === 'Enter') && gameState !== 'PLAYING') {
+                e.preventDefault();
+                startGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                input.left = false;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                input.right = false;
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            e.preventDefault();
+            sound.init();
+
+            const touch = e.touches[0];
+            input.isDragging = true;
+            input.dragStartX = touch.clientX;
+            input.penguinStartX = penguin.x;
+            input.touchSide = touch.clientX < width / 2 ? -1 : 1;
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'PLAYING' || !input.isDragging) return;
+            e.preventDefault();
+
+            const touch = e.touches[0];
+            const deltaX = (touch.clientX - input.dragStartX) * 1.18;
+
+            if (Math.abs(touch.clientX - input.dragStartX) > 6) {
+                input.touchSide = 0;
+            }
+
+            const targetX = input.penguinStartX + deltaX;
+            const margin = 34;
+            const clampedTarget = Math.max(margin, Math.min(width - margin, targetX));
+
+            const diff = clampedTarget - penguin.x;
+            penguin.vx = diff * 18;
+            penguin.x = clampedTarget;
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (e.touches.length === 0) {
+                input.isDragging = false;
+                input.touchSide = 0;
+            }
+        });
+
+        canvas.addEventListener('touchcancel', () => {
+            input.isDragging = false;
+            input.touchSide = 0;
+        });
+
+        startBtn.addEventListener('click', () => {
+            sound.playClick();
+            startGame();
+        });
+
+        restartBtn.addEventListener('click', () => {
+            sound.playClick();
+            startGame();
+        });
+
+        muteBtn.addEventListener('click', () => {
+            const muted = sound.toggleMute();
+            if (muted) {
+                iconSoundOn.classList.add('hidden');
+                iconSoundOff.classList.remove('hidden');
+            } else {
+                iconSoundOn.classList.remove('hidden');
+                iconSoundOff.classList.add('hidden');
+                sound.playClick();
+            }
+        });
+
+        /**
+         * ============================================================================
+         * 7. 펭귄 상점 UI 로직 & 스킨 미리보기 렌더링
+         * ============================================================================
+         */
+        let shopToastTimeout = null;
+
+        function showShopToast(message, isSuccess = true) {
+            shopToast.textContent = message;
+            shopToast.classList.remove('hidden', 'bg-rose-100', 'text-rose-600', 'bg-emerald-100', 'text-emerald-700');
+            if (isSuccess) {
+                shopToast.classList.add('bg-emerald-100', 'text-emerald-700');
+            } else {
+                shopToast.classList.add('bg-rose-100', 'text-rose-600');
+            }
+
+            clearTimeout(shopToastTimeout);
+            shopToastTimeout = setTimeout(() => {
+                shopToast.classList.add('hidden');
+            }, 2400);
+        }
+
+        function openShopModal() {
+            sound.playClick();
+            shopToast.classList.add('hidden');
+            renderShopItems();
+            shopModal.classList.remove('hidden');
+            shopModal.classList.add('flex');
+        }
+
+        function closeShopModal() {
+            sound.playClick();
+            shopModal.classList.add('hidden');
+            shopModal.classList.remove('flex');
+            renderStartPreviewPenguin();
+        }
+
+        openShopFromStartBtn.addEventListener('click', openShopModal);
+        openShopFromOverBtn.addEventListener('click', openShopModal);
+        closeShopBtn.addEventListener('click', closeShopModal);
+        closeShopBottomBtn.addEventListener('click', closeShopModal);
+
+        function renderShopItems() {
+            skinGrid.innerHTML = '';
+            shopWalletDisplay.textContent = totalFishWallet.toLocaleString();
+
+            PENGUIN_SKINS.forEach((skin) => {
+                const isUnlocked = unlockedSkins.includes(skin.id);
+                const isEquipped = equippedSkinId === skin.id;
+
+                const card = document.createElement('div');
+                card.className = `rounded-2xl p-3 border-2 flex flex-col items-center text-center transition-all ${
+                    isEquipped
+                        ? 'bg-sky-50 border-sky-400 shadow-md'
+                        : isUnlocked
+                        ? 'bg-white border-slate-200 hover:border-sky-300'
+                        : 'bg-slate-50/90 border-slate-200'
+                }`;
+
+                // 미니 캔버스 아이콘 생성
+                const iconCanvas = document.createElement('canvas');
+                iconCanvas.width = 96;
+                iconCanvas.height = 96;
+                iconCanvas.className = 'w-20 h-20 mb-1.5';
+                const iCtx = iconCanvas.getContext('2d');
+                drawPenguinPortrait(iCtx, 48, 52, 0.72, skin);
+
+                const titleEl = document.createElement('div');
+                titleEl.className = 'text-sm sm:text-base text-slate-700 leading-tight mb-1';
+                titleEl.textContent = skin.name;
+
+                const descEl = document.createElement('div');
+                descEl.className = 'text-[11px] text-slate-500 font-sans leading-snug mb-2.5 flex-1';
+                descEl.textContent = skin.desc;
+
+                const actionBtn = document.createElement('button');
+                actionBtn.className = 'w-full py-1.5 px-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition-transform active:scale-95';
+
+                if (isEquipped) {
+                    actionBtn.className += ' bg-sky-500 text-white shadow-xs';
+                    actionBtn.textContent = '✓ 장착 중';
+                } else if (isUnlocked) {
+                    actionBtn.className += ' bg-emerald-400 hover:bg-emerald-500 text-white shadow-xs';
+                    actionBtn.textContent = '장착하기';
+                    actionBtn.onclick = () => {
+                        equippedSkinId = skin.id;
+                        saveShopData();
+                        sound.playClick();
+                        renderShopItems();
+                        renderStartPreviewPenguin();
+                        showShopToast(`'${skin.name}' 스킨을 장착했어요! ✨`, true);
+                    };
+                } else {
+                    const canAfford = totalFishWallet >= skin.price;
+                    actionBtn.className += canAfford
+                        ? ' bg-amber-400 hover:bg-amber-500 text-amber-950 shadow-xs'
+                        : ' bg-slate-200 text-slate-500';
+                    actionBtn.textContent = `🐟 ${skin.price} 구매`;
+                    actionBtn.onclick = () => {
+                        if (totalFishWallet >= skin.price) {
+                            totalFishWallet -= skin.price;
+                            unlockedSkins.push(skin.id);
+                            equippedSkinId = skin.id;
+                            saveShopData();
+                            sound.playPurchase();
+                            renderShopItems();
+                            renderStartPreviewPenguin();
+                            showShopToast(`🎉 '${skin.name}' 구매 및 장착 완료!`, true);
+                        } else {
+                            sound.playCrash();
+                            const need = skin.price - totalFishWallet;
+                            showShopToast(`물고기가 ${need}마리 더 필요해요! 🐟`, false);
+                        }
+                    };
+                }
+
+                card.appendChild(iconCanvas);
+                card.appendChild(titleEl);
+                card.appendChild(descEl);
+                card.appendChild(actionBtn);
+                skinGrid.appendChild(card);
+            });
+        }
+
+        // 시작 화면 및 상점 카드용 정면 아기 펭귄 포트레이트 그리기 (스킨 반영)
+        function drawPenguinPortrait(targetCtx, cx, cy, scale, skin) {
+            targetCtx.save();
+            targetCtx.translate(cx, cy);
+            targetCtx.scale(scale, scale);
+
+            // 바닥 그림자
+            targetCtx.fillStyle = '#BAE6FD';
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, 44, 38, 7, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 오로라 요정 날개 (전설 스킨 전용)
+            if (skin.accessory === 'aurora') {
+                targetCtx.fillStyle = 'rgba(167, 243, 208, 0.85)';
+                targetCtx.strokeStyle = '#C4B5FD';
+                targetCtx.lineWidth = 2;
+                targetCtx.beginPath();
+                targetCtx.ellipse(-34, 4, 16, 9, -0.45, 0, Math.PI * 2);
+                targetCtx.ellipse(34, 4, 16, 9, 0.45, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.stroke();
+            }
+
+            // 양팔
+            targetCtx.fillStyle = skin.bodyColor;
+            targetCtx.beginPath();
+            targetCtx.ellipse(-32, 10, 13, 7, -0.4, 0, Math.PI * 2);
+            targetCtx.ellipse(32, 10, 13, 7, 0.4, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 몸통
+            targetCtx.fillStyle = skin.bodyColor;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-30, -34, 60, 74, 30);
+            targetCtx.fill();
+
+            // 하얀/크림 배
+            targetCtx.fillStyle = skin.bellyColor;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-21, -14, 42, 50, 21);
+            targetCtx.fill();
+
+            // 액세서리: 딸기 목도리
+            if (skin.accessory === 'scarf') {
+                targetCtx.fillStyle = '#F472B6';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-27, -4, 54, 10, 5);
+                targetCtx.fill();
+                targetCtx.beginPath();
+                targetCtx.roundRect(10, 2, 10, 20, 4);
+                targetCtx.fill();
+            }
+
+            // 눈
+            targetCtx.fillStyle = '#1E293B';
+            targetCtx.beginPath();
+            targetCtx.arc(-13, -18, 4.2, 0, Math.PI * 2);
+            targetCtx.arc(13, -18, 4.2, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = '#FFFFFF';
+            targetCtx.beginPath();
+            targetCtx.arc(-14.5, -19.5, 1.4, 0, Math.PI * 2);
+            targetCtx.arc(11.5, -19.5, 1.4, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 볼터치
+            targetCtx.fillStyle = skin.cheekColor;
+            targetCtx.beginPath();
+            targetCtx.ellipse(-20, -11, 5, 3, 0, 0, Math.PI * 2);
+            targetCtx.ellipse(20, -11, 5, 3, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 부리
+            targetCtx.fillStyle = skin.beakColor;
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, -12, 8, 5, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 발
+            targetCtx.fillStyle = '#F59E0B';
+            targetCtx.beginPath();
+            targetCtx.ellipse(-16, 40, 10, 5.5, 0, 0, Math.PI * 2);
+            targetCtx.ellipse(16, 40, 10, 5.5, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // 머리 위/얼굴 액세서리
+            if (skin.accessory === 'crown') {
+                // 황금 왕관
+                targetCtx.fillStyle = '#FBBF24';
+                targetCtx.strokeStyle = '#D97706';
+                targetCtx.lineWidth = 1.5;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, -32);
+                targetCtx.lineTo(-16, -46);
+                targetCtx.lineTo(-6, -39);
+                targetCtx.lineTo(0, -49);
+                targetCtx.lineTo(6, -39);
+                targetCtx.lineTo(16, -46);
+                targetCtx.lineTo(14, -32);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.stroke();
+            } else if (skin.accessory === 'sunglasses') {
+                // 힙한 선글라스 & 민트 헤드폰
+                targetCtx.fillStyle = '#34D399';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-34, -26, 7, 16, 3);
+                targetCtx.roundRect(27, -26, 7, 16, 3);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#0F172A';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-22, -23, 18, 11, 3);
+                targetCtx.roundRect(4, -23, 18, 11, 3);
+                targetCtx.fill();
+                targetCtx.fillRect(-5, -20, 10, 3);
+            } else if (skin.accessory === 'santa') {
+                // 산타 모자
+                targetCtx.fillStyle = '#EF4444';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-22, -30);
+                targetCtx.quadraticCurveTo(0, -56, 26, -34);
+                targetCtx.lineTo(20, -28);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#FFFFFF';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-24, -34, 48, 8, 4);
+                targetCtx.arc(27, -33, 6, 0, Math.PI * 2);
+                targetCtx.fill();
+            } else if (skin.accessory === 'aurora') {
+                // 별빛 티아라
+                targetCtx.fillStyle = '#FDE047';
+                targetCtx.beginPath();
+                targetCtx.arc(0, -37, 5, 0, Math.PI * 2);
+                targetCtx.fill();
+            }
+
+            targetCtx.restore();
+        }
+
+        function renderStartPreviewPenguin() {
+            previewCtx.clearRect(0, 0, previewPenguinCanvas.width, previewPenguinCanvas.height);
+            drawPenguinPortrait(previewCtx, 70, 74, 1.15, getEquippedSkin());
+        }
+        renderStartPreviewPenguin();
+
+        /**
+         * ============================================================================
+         * 8. 피버 게이지 UI 및 게임 흐름 제어
+         * ============================================================================
+         */
+        function updateFeverHud() {
+            if (isFever) {
+                const ratio = Math.max(0, (feverTimer / FEVER_DURATION) * 100);
+                feverBarFill.style.width = `${ratio}%`;
+                feverBarFill.classList.add('fever-bar-active');
+                feverHudBox.classList.remove('border-amber-200');
+                feverHudBox.classList.add('border-pink-400', 'ring-2', 'ring-pink-200');
+                feverLabel.textContent = '⚡ FEVER 무적 질주!';
+                feverLabel.className = 'text-pink-600 font-bold flex items-center gap-1';
+                feverCountText.textContent = `${feverTimer.toFixed(1)}s`;
+            } else {
+                const ratio = Math.min(100, (feverFishProgress / FEVER_TARGET) * 100);
+                feverBarFill.style.width = `${ratio}%`;
+                feverBarFill.classList.remove('fever-bar-active');
+                feverHudBox.classList.add('border-amber-200');
+                feverHudBox.classList.remove('border-pink-400', 'ring-2', 'ring-pink-200');
+                feverLabel.textContent = '🔥 피버 게이지';
+                feverLabel.className = 'text-amber-600 font-bold flex items-center gap-1';
+                feverCountText.textContent = `${feverFishProgress} / ${FEVER_TARGET}`;
+            }
+        }
+
+        function activateFeverMode() {
+            isFever = true;
+            feverTimer = FEVER_DURATION;
+            feverFishProgress = 0;
+            screenShake = 8;
+            sound.playFeverStart();
+
+            // 화려한 무지개/황금 눈보라 폭발
+            spawnSnowBurst(penguin.x, penguin.y, 35, ['#FDE047', '#F472B6', '#38BDF8', '#34D399', '#FFFFFF']);
+            spawnFloatingText(penguin.x, penguin.y - 30, '⚡ FEVER BOOST! ⚡', '#EC4899');
+
+            // 상단 배너 표시
+            feverBanner.classList.remove('opacity-0', 'scale-90');
+            feverBanner.classList.add('opacity-100', 'scale-100');
+            setTimeout(() => {
+                feverBanner.classList.add('opacity-0', 'scale-90');
+                feverBanner.classList.remove('opacity-100', 'scale-100');
+            }, 1800);
+
+            updateFeverHud();
+        }
+
+        function startGame() {
+            sound.init();
+            gameState = 'PLAYING';
+
+            score = 0;
+            distanceScore = 0;
+            bonusScore = 0;
+            fishCount = 0;
+            elapsedTime = 0;
+            baseSpeed = 370;
+            gameSpeed = baseSpeed;
+            screenShake = 0;
+
+            // 피버 초기화
+            isFever = false;
+            feverTimer = 0;
+            feverFishProgress = 0;
+            updateFeverHud();
+
+            penguin.x = width / 2;
+            penguin.y = Math.max(155, Math.min(height * 0.28, 235));
+            penguin.vx = 0;
+            penguin.tilt = 0;
+
+            obstacles = [];
+            fishes = [];
+            particles = [];
+            trailPoints = [];
+            floatingTexts = [];
+
+            obstacleSpawnTimer = 0.4;
+            fishSpawnTimer = 0.9;
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            shopModal.classList.add('hidden');
+            shopModal.classList.remove('flex');
+            scoreDisplay.textContent = '0';
+
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                touchHint.classList.remove('opacity-0');
+                setTimeout(() => {
+                    touchHint.classList.add('opacity-0');
+                }, 3200);
+            }
+        }
+
+        function triggerGameOver() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            isFever = false;
+            updateFeverHud();
+            sound.playCrash();
+            screenShake = 14;
+
+            spawnSnowBurst(penguin.x, penguin.y + 10, 32, ['#FFFFFF', '#BAE6FD', '#F472B6', '#FDE047']);
+
+            // 획득한 물고기를 영구 재화 지갑에 합산 저장
+            totalFishWallet += fishCount;
+            saveShopData();
+
+            let isNewBest = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_BEST_KEY, bestScore.toString());
+                bestScoreDisplay.textContent = bestScore.toLocaleString();
+                isNewBest = true;
+            }
+
+            finalScoreEl.textContent = score.toLocaleString() + ' 점';
+            finalFishEl.textContent = `+${fishCount} 마리 🐟`;
+            finalTotalFishEl.textContent = `${totalFishWallet.toLocaleString()} 마리 🐟`;
+            finalBestScoreEl.textContent = bestScore.toLocaleString() + ' 점';
+
+            if (isNewBest && score > 0) {
+                newRecordBadge.classList.remove('hidden');
+            } else {
+                newRecordBadge.classList.add('hidden');
+            }
+
+            setTimeout(() => {
+                gameOverScreen.classList.remove('hidden');
+                gameOverScreen.classList.add('flex');
+            }, 420);
+        }
+
+        function spawnObstacleWave() {
+            const types = ['pine', 'snowman', 'iceRock', 'sign'];
+            const margin = 46;
+            const playableWidth = width - margin * 2;
+
+            const maxCount = width > 768 ? 3 : 2;
+            const count = Math.random() < Math.min(0.25 + elapsedTime * 0.015, 0.65) ? maxCount : 1;
+
+            const chosenPositions = [];
+            const minGap = 115;
+
+            for (let i = 0; i < count; i++) {
+                let candidateX = margin + Math.random() * playableWidth;
+                let valid = true;
+
+                for (const px of chosenPositions) {
+                    if (Math.abs(candidateX - px) < minGap) {
+                        valid = false;
+                        break;
+                    }
+                }
+
+                if (valid) {
+                    chosenPositions.push(candidateX);
+                    const type = types[Math.floor(Math.random() * types.length)];
+                    const scale = 0.9 + Math.random() * 0.25;
+
+                    obstacles.push({
+                        x: candidateX,
+                        y: height + 70,
+                        type: type,
+                        scale: scale,
+                        radius: type === 'sign' ? 20 : 25 * scale
+                    });
+                }
+            }
+        }
+
+        function spawnFishItem() {
+            const margin = 50;
+            const candidateX = margin + Math.random() * (width - margin * 2);
+            const candidateY = height + 65;
+
+            for (const obs of obstacles) {
+                if (Math.hypot(obs.x - candidateX, obs.y - candidateY) < 85) {
+                    return;
+                }
+            }
+
+            fishes.push({
+                x: candidateX,
+                y: candidateY,
+                radius: 20,
+                bobPhase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function spawnSnowBurst(x, y, count, colors = ['#FFFFFF', '#E0F2FE', '#BAE6FD']) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 60 + Math.random() * 240;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 40,
+                    size: 3 + Math.random() * 5.5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    alpha: 1,
+                    life: 0.45 + Math.random() * 0.45,
+                    maxLife: 0.9
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#F59E0B') {
+            floatingTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                color: color,
+                alpha: 1,
+                vy: -80
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 9. 프레임 업데이트 로직 (물리, 피버 모드, 날씨, 충돌 처리)
+         * ============================================================================
+         */
+        function update(dt) {
+            const weather = getInterpolatedWeather(distanceScore);
+
+            // 배경 눈송이 업데이트 (눈보라 구간에서는 굵고 빠르게 대각선으로 흩날림)
+            const windSpeedX = weather.blizzardFactor * -260;
+            const snowSpeedMult = 1 + weather.blizzardFactor * 2.4;
+
+            for (const flake of bgSnowflakes) {
+                flake.y += flake.speedY * snowSpeedMult * dt;
+                flake.drift += dt * 2;
+                flake.x += (Math.sin(flake.drift) * 18 + windSpeedX) * dt;
+
+                if (flake.y > height + 10) {
+                    flake.y = -10;
+                    flake.x = Math.random() * width;
+                }
+                if (flake.x < -15) flake.x = width + 15;
+                if (flake.x > width + 15) flake.x = -15;
+            }
+
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - dt * 45);
+            }
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 260 * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life / p.maxLife);
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 플로팅 텍스트 업데이트
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.alpha -= dt * 1.25;
+                if (ft.alpha <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+
+            if (gameState === 'START') {
+                penguin.wobble += dt * 7;
+                penguin.x = width / 2 + Math.sin(penguin.wobble * 0.35) * 35;
+                penguin.tilt = Math.cos(penguin.wobble * 0.35) * 0.14;
+
+                updateSnowGround(dt, 220);
+                updateTrail(dt, 220);
+                return;
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            // --- 플레이 중 로직 ---
+            elapsedTime += dt;
+
+            // 피버 타이머 감소 및 상태 갱신
+            if (isFever) {
+                feverTimer -= dt;
+                if (feverTimer <= 0) {
+                    isFever = false;
+                    feverTimer = 0;
+                }
+                updateFeverHud();
+            }
+
+            // 기본 속도 계산 및 피버 시 1.6배 부스트 적용
+            const normalSpeed = Math.min(maxSpeed, baseSpeed + elapsedTime * 14);
+            gameSpeed = isFever ? normalSpeed * 1.6 : normalSpeed;
+
+            // 거리 및 총 점수 갱신
+            distanceScore += (gameSpeed * dt) * 0.045;
+            const newTotalScore = Math.floor(distanceScore) + bonusScore;
+            if (newTotalScore !== score) {
+                score = newTotalScore;
+                scoreDisplay.textContent = score.toLocaleString();
+            }
+
+            // 펭귄 좌우 이동 처리
+            const moveSpeed = Math.min(720, (460 + elapsedTime * 4) * (isFever ? 1.25 : 1));
+            let moveDir = 0;
+            if (input.left) moveDir -= 1;
+            if (input.right) moveDir += 1;
+            if (input.touchSide !== 0) moveDir = input.touchSide;
+
+            if (moveDir !== 0) {
+                penguin.vx += moveDir * 3800 * dt;
+                penguin.vx = Math.max(-moveSpeed, Math.min(moveSpeed, penguin.vx));
+            } else if (!input.isDragging) {
+                penguin.vx *= Math.pow(0.001, dt);
+                if (Math.abs(penguin.vx) < 5) penguin.vx = 0;
+            }
+
+            if (!input.isDragging || moveDir !== 0) {
+                penguin.x += penguin.vx * dt;
+            }
+
+            const margin = 34;
+            if (penguin.x < margin) {
+                penguin.x = margin;
+                penguin.vx = 0;
+            } else if (penguin.x > width - margin) {
+                penguin.x = width - margin;
+                penguin.vx = 0;
+            }
+
+            const targetTilt = Math.max(-0.42, Math.min(0.42, penguin.vx / 950));
+            penguin.tilt += (targetTilt - penguin.tilt) * Math.min(1, dt * 16);
+            penguin.wobble += dt * (10 + gameSpeed * 0.012);
+
+            updateSnowGround(dt, gameSpeed);
+            updateTrail(dt, gameSpeed);
+
+            // 슬라이딩 파티클 (피버 모드일 때는 불꽃 & 별빛 파티클 방출!)
+            if (isFever) {
+                for (let k = 0; k < 2; k++) {
+                    const side = Math.random() < 0.5 ? -1 : 1;
+                    const feverColors = ['#FDE047', '#FB923C', '#F472B6', '#38BDF8', '#A7F3D0'];
+                    particles.push({
+                        x: penguin.x + side * (8 + Math.random() * 14),
+                        y: penguin.y - 16,
+                        vx: side * (30 + Math.random() * 60) - penguin.vx * 0.15,
+                        vy: -110 - Math.random() * 90,
+                        size: 3.5 + Math.random() * 4.5,
+                        color: feverColors[Math.floor(Math.random() * feverColors.length)],
+                        alpha: 1,
+                        life: 0.4,
+                        maxLife: 0.4
+                    });
+                }
+            } else if (Math.random() < 0.65) {
+                const side = Math.random() < 0.5 ? -1 : 1;
+                particles.push({
+                    x: penguin.x + side * 14,
+                    y: penguin.y - 12,
+                    vx: side * (25 + Math.random() * 45) - penguin.vx * 0.15,
+                    vy: -60 - Math.random() * 60,
+                    size: 2.5 + Math.random() * 3.5,
+                    color: Math.random() < 0.7 ? '#FFFFFF' : '#BAE6FD',
+                    alpha: 0.9,
+                    life: 0.35,
+                    maxLife: 0.35
+                });
+            }
+
+            // 장애물 스폰
+            obstacleSpawnTimer -= dt;
+            if (obstacleSpawnTimer <= 0) {
+                spawnObstacleWave();
+                const interval = Math.max(0.42, (1.18 - elapsedTime * 0.016) / (isFever ? 1.35 : 1));
+                obstacleSpawnTimer = interval * (0.85 + Math.random() * 0.35);
+            }
+
+            // 물고기 아이템 스폰
+            fishSpawnTimer -= dt;
+            if (fishSpawnTimer <= 0) {
+                spawnFishItem();
+                fishSpawnTimer = (1.25 + Math.random() * 1.0) / (isFever ? 1.25 : 1);
+            }
+
+            // 장애물 이동 및 충돌/피버 파괴 판정
+            const penguinHitRadius = isFever ? 28 : 17;
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.y -= gameSpeed * dt;
+
+                const dx = penguin.x - obs.x;
+                const dy = (penguin.y + 4) - obs.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < penguinHitRadius + obs.radius) {
+                    if (isFever) {
+                        // 피버 모드 중에는 장애물을 산산조각 내며 파괴 +30점 보너스!
+                        sound.playSmash();
+                        screenShake = 7;
+                        bonusScore += 30;
+                        score = Math.floor(distanceScore) + bonusScore;
+                        scoreDisplay.textContent = score.toLocaleString();
+
+                        const smashColors = obs.type === 'pine'
+                            ? ['#34D399', '#6EE7B7', '#FFFFFF']
+                            : obs.type === 'iceRock'
+                            ? ['#7DD3FC', '#BAE6FD', '#FFFFFF']
+                            : ['#FFFFFF', '#FDE047', '#F472B6'];
+
+                        spawnSnowBurst(obs.x, obs.y, 22, smashColors);
+                        spawnFloatingText(obs.x, obs.y - 10, 'SMASH +30 💥', '#EC4899');
+                        obstacles.splice(i, 1);
+                        continue;
+                    } else {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+
+                if (obs.y < -90) {
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // 물고기 아이템 이동 및 획득 검사
+            for (let i = fishes.length - 1; i >= 0; i--) {
+                const fish = fishes[i];
+                fish.y -= gameSpeed * dt;
+                fish.bobPhase += dt * 7;
+
+                const dx = penguin.x - fish.x;
+                const dy = penguin.y - fish.y;
+                const dist = Math.hypot(dx, dy);
+
+                // 피버 모드일 때는 자석처럼 주변 물고기를 살짝 끌어당김
+                if (isFever && dist < 130) {
+                    fish.x += (penguin.x - fish.x) * Math.min(1, dt * 8);
+                    fish.y += (penguin.y - fish.y) * Math.min(1, dt * 8);
+                }
+
+                if (dist < penguinHitRadius + fish.radius + 10) {
+                    fishCount++;
+                    bonusScore += 50;
+                    score = Math.floor(distanceScore) + bonusScore;
+                    scoreDisplay.textContent = score.toLocaleString();
+
+                    sound.playFish();
+                    spawnSnowBurst(fish.x, fish.y, 14, ['#FDE047', '#FBBF24', '#FFFFFF']);
+                    spawnFloatingText(fish.x, fish.y - 15, '+50 🐟', '#F59E0B');
+
+                    fishes.splice(i, 1);
+
+                    // 피버 모드가 아닐 때 물고기 10개 달성 시 피버 발동!
+                    if (!isFever) {
+                        feverFishProgress++;
+                        if (feverFishProgress >= FEVER_TARGET) {
+                            activateFeverMode();
+                        } else {
+                            updateFeverHud();
+                        }
+                    }
+                    continue;
+                }
+
+                if (fish.y < -60) {
+                    fishes.splice(i, 1);
+                }
+            }
+        }
+
+        function updateSnowGround(dt, speed) {
+            for (const r of snowRipples) {
+                r.y -= speed * dt;
+                if (r.y < -20) {
+                    r.y = height + 20;
+                    r.x = Math.random() * width;
+                }
+            }
+        }
+
+        function updateTrail(dt, speed) {
+            trailPoints.push({
+                x: penguin.x,
+                y: penguin.y - 10,
+                tilt: penguin.tilt,
+                fever: isFever
+            });
+
+            for (let i = trailPoints.length - 1; i >= 0; i--) {
+                trailPoints[i].y -= speed * dt;
+                if (trailPoints[i].y < -30) {
+                    trailPoints.splice(i, 1);
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 10. 렌더링 로직 (날씨/시간대 배경, 오로라, 피버 보호막, 스킨 반영 펭귄)
+         * ============================================================================
+         */
+        function draw() {
+            ctx.save();
+
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            const weather = getInterpolatedWeather(distanceScore);
+
+            // 1. 날씨/시간대에 따른 설원 하늘 & 바닥 그라데이션
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, rgbStr(weather.skyTop));
+            bgGrad.addColorStop(0.32, rgbStr(weather.skyMid));
+            bgGrad.addColorStop(1, rgbStr(weather.groundBot));
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 2. 밤하늘 반짝이는 별 연출
+            if (weather.starAlpha > 0.02) {
+                for (const st of nightStars) {
+                    st.twinklePhase += 0.05;
+                    const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(st.twinklePhase));
+                    ctx.fillStyle = `rgba(255, 255, 255, ${weather.starAlpha * twinkle})`;
+                    ctx.beginPath();
+                    ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 3. 신비로운 밤 오로라 커튼 연출
+            if (weather.auroraAlpha > 0.02) {
+                ctx.save();
+                const timeSec = performance.now() * 0.0012;
+                const auroraGrad = ctx.createLinearGradient(0, 0, width, height * 0.35);
+                auroraGrad.addColorStop(0, `rgba(52, 211, 153, ${0.32 * weather.auroraAlpha})`);
+                auroraGrad.addColorStop(0.5, `rgba(167, 139, 250, ${0.28 * weather.auroraAlpha})`);
+                auroraGrad.addColorStop(1, `rgba(56, 189, 248, ${0.30 * weather.auroraAlpha})`);
+
+                ctx.fillStyle = auroraGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (let x = 0; x <= width; x += 40) {
+                    const waveY = height * 0.16 + Math.sin(x * 0.008 + timeSec) * 28 + Math.cos(x * 0.015 - timeSec * 0.7) * 16;
+                    ctx.lineTo(x, waveY);
+                }
+                ctx.lineTo(width, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 4. 설원 언덕 질감 물결 선
+            ctx.lineCap = 'round';
+            for (const r of snowRipples) {
+                ctx.strokeStyle = rgbStr(weather.rippleColor, r.alpha);
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(r.x - r.w / 2, r.y);
+                ctx.quadraticCurveTo(r.x, r.y - 6, r.x + r.w / 2, r.y);
+                ctx.stroke();
+            }
+
+            // 5. 스키 자국(트레일) 그리기 (피버 구간은 무지개/황금빛 자국)
+            if (trailPoints.length > 1) {
+                for (let offset of [-11, 11]) {
+                    ctx.beginPath();
+                    for (let i = 0; i < trailPoints.length; i++) {
+                        const pt = trailPoints[i];
+                        const px = pt.x + Math.cos(pt.tilt) * offset;
+                        const py = pt.y + Math.sin(pt.tilt) * offset;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    if (isFever) {
+                        ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+                        ctx.lineWidth = 7;
+                    } else {
+                        ctx.strokeStyle = rgbStr(weather.trailColor, 0.45);
+                        ctx.lineWidth = 5;
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            // 6. Y좌표 기준 깊이 정렬 렌더링
+            const renderList = [];
+            renderList.push({ type: 'penguin', y: penguin.y });
+            for (const obs of obstacles) renderList.push({ type: 'obstacle', y: obs.y, data: obs });
+            for (const fish of fishes) renderList.push({ type: 'fish', y: fish.y, data: fish });
+            renderList.sort((a, b) => a.y - b.y);
+
+            for (const item of renderList) {
+                if (item.type === 'penguin') {
+                    drawPenguin();
+                } else if (item.type === 'obstacle') {
+                    drawObstacle(item.data);
+                } else if (item.type === 'fish') {
+                    drawFish(item.data);
+                }
+            }
+
+            // 7. 눈보라 및 획득 파티클 그리기
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 8. 배경에 흩날리는 눈송이 (눈보라 구간에서는 더 크고 굵게)
+            ctx.fillStyle = `rgba(255, 255, 255, ${0.85 + weather.blizzardFactor * 0.12})`;
+            for (const flake of bgSnowflakes) {
+                ctx.beginPath();
+                ctx.arc(flake.x, flake.y, flake.r * (1 + weather.blizzardFactor * 0.45), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 9. 플로팅 보너스 점수 텍스트
+            for (const ft of floatingTexts) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.alpha);
+                ctx.font = 'bold 22px "Jua", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // 장착 중인 스킨 및 피버 보호막이 반영된 인게임 슬라이딩 펭귄 그리기
+        function drawPenguin() {
+            const skin = getEquippedSkin();
+
+            ctx.save();
+            ctx.translate(penguin.x, penguin.y);
+            ctx.rotate(penguin.tilt);
+
+            // 피버(부스터) 무적 보호막 오라 렌더링 (종료 직전 1.5초 동안 깜빡임)
+            if (isFever) {
+                const isEndingSoon = feverTimer <= 1.5;
+                const blinkVisible = !isEndingSoon || Math.floor(feverTimer * 12) % 2 === 0;
+
+                if (blinkVisible) {
+                    const pulse = 1 + Math.sin(performance.now() * 0.018) * 0.08;
+                    ctx.save();
+                    ctx.scale(pulse, pulse);
+
+                    const auraGrad = ctx.createRadialGradient(0, 2, 12, 0, 2, 46);
+                    auraGrad.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
+                    auraGrad.addColorStop(0.65, 'rgba(244, 114, 182, 0.45)');
+                    auraGrad.addColorStop(0.9, 'rgba(56, 189, 248, 0.65)');
+                    auraGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+                    ctx.fillStyle = auraGrad;
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 46, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 반짝이는 황금/무지개 테두리 링
+                    ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 36, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            const squash = 1 + Math.sin(penguin.wobble) * 0.03;
+            ctx.scale(squash, 2 - squash);
+
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+            ctx.beginPath();
+            ctx.ellipse(0, 6, 26, 34, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 뒤쪽으로 뻗은 양발
+            const footKick = Math.sin(penguin.wobble * 1.5) * 3;
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.ellipse(-11, -30 + footKick, 7, 11, -0.2, 0, Math.PI * 2);
+            ctx.ellipse(11, -30 - footKick, 7, 11, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 오로라 요정 날개 장식 (전설 스킨 전용)
+            if (skin.accessory === 'aurora') {
+                ctx.fillStyle = 'rgba(167, 243, 208, 0.85)';
+                ctx.beginPath();
+                ctx.ellipse(-25, -8, 14, 7, -0.5, 0, Math.PI * 2);
+                ctx.ellipse(25, -8, 14, 7, 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 좌우 균형 잡는 날개(팔)
+            const wingFlap = Math.sin(penguin.wobble) * 0.15;
+            ctx.fillStyle = skin.bodyColor;
+            ctx.save();
+            ctx.translate(-22, -2);
+            ctx.rotate(-0.35 + wingFlap);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(22, -2);
+            ctx.rotate(0.35 - wingFlap);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 펭귄 몸통
+            ctx.fillStyle = skin.bodyColor;
+            ctx.beginPath();
+            ctx.roundRect(-21, -28, 42, 56, 21);
+            ctx.fill();
+
+            // 눈 위를 미끄러지는 배
+            ctx.fillStyle = skin.bellyColor;
+            ctx.beginPath();
+            ctx.roundRect(-16, -20, 32, 42, 16);
+            ctx.fill();
+
+            // 목도리 (딸기 목도리 스킨은 진한 핑크, 기본은 파스텔 핑크)
+            if (skin.accessory === 'scarf' || skin.accessory === 'baby') {
+                ctx.fillStyle = skin.accessory === 'scarf' ? '#EC4899' : '#F472B6';
+                ctx.beginPath();
+                ctx.roundRect(-20, 4, 40, 9, 4.5);
+                ctx.fill();
+
+                const scarfWave = Math.sin(penguin.wobble * 1.2) * 4;
+                ctx.beginPath();
+                ctx.moveTo(10, 6);
+                ctx.quadraticCurveTo(22 + scarfWave, -8, 18 + scarfWave, -22);
+                ctx.lineTo(10 + scarfWave, -20);
+                ctx.quadraticCurveTo(13 + scarfWave, -8, 4, 6);
+                ctx.fill();
+            }
+
+            // 앞을 바라보는 머리
+            ctx.fillStyle = skin.bodyColor;
+            ctx.beginPath();
+            ctx.arc(0, 16, 18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 하얀 얼굴 볼 마스크
+            ctx.fillStyle = skin.bellyColor;
+            ctx.beginPath();
+            ctx.arc(-6, 19, 8, 0, Math.PI * 2);
+            ctx.arc(6, 19, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 반짝이는 눈
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(-7, 19, 3, 0, Math.PI * 2);
+            ctx.arc(7, 19, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(-8, 18, 1.1, 0, Math.PI * 2);
+            ctx.arc(6, 18, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 볼터치
+            ctx.fillStyle = skin.cheekColor;
+            ctx.beginPath();
+            ctx.ellipse(-12, 22, 3.5, 2, 0, 0, Math.PI * 2);
+            ctx.ellipse(12, 22, 3.5, 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 부리
+            ctx.fillStyle = skin.beakColor;
+            ctx.beginPath();
+            ctx.ellipse(0, 25, 6, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 스킨별 특수 머리/얼굴 액세서리
+            if (skin.accessory === 'crown') {
+                ctx.fillStyle = '#FBBF24';
+                ctx.strokeStyle = '#D97706';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-9, 6);
+                ctx.lineTo(-10, -3);
+                ctx.lineTo(-4, 2);
+                ctx.lineTo(0, -5);
+                ctx.lineTo(4, 2);
+                ctx.lineTo(10, -3);
+                ctx.lineTo(9, 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (skin.accessory === 'sunglasses') {
+                // 민트 헤드폰
+                ctx.fillStyle = '#34D399';
+                ctx.beginPath();
+                ctx.roundRect(-21, 11, 5, 11, 2.5);
+                ctx.roundRect(16, 11, 5, 11, 2.5);
+                ctx.fill();
+
+                // 선글라스
+                ctx.fillStyle = '#0F172A';
+                ctx.beginPath();
+                ctx.roundRect(-13, 16, 11, 7, 2);
+                ctx.roundRect(2, 16, 11, 7, 2);
+                ctx.fill();
+                ctx.fillRect(-3, 18, 6, 2);
+            } else if (skin.accessory === 'santa') {
+                // 산타 모자
+                ctx.fillStyle = '#EF4444';
+                ctx.beginPath();
+                ctx.moveTo(-14, 8);
+                ctx.quadraticCurveTo(0, -10, 17, 4);
+                ctx.lineTo(13, 9);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.roundRect(-15, 6, 30, 5, 2.5);
+                ctx.arc(18, 4, 4, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (skin.accessory === 'aurora') {
+                // 별빛 왕관 보석
+                ctx.fillStyle = '#FDE047';
+                ctx.beginPath();
+                ctx.arc(0, 4, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        // 아기자기한 설원 장애물 그리기
+        function drawObstacle(obs) {
+            ctx.save();
+            ctx.translate(obs.x, obs.y);
+            ctx.scale(obs.scale, obs.scale);
+
+            // 공통 바닥 그림자
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.2)';
+            ctx.beginPath();
+            ctx.ellipse(0, 14, 24, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (obs.type === 'pine') {
+                // 1. 눈 덮인 파스텔 민트 전나무
+                ctx.fillStyle = '#92400E'; // 나무 기둥
+                ctx.fillRect(-5, 4, 10, 12);
+
+                // 아래층 잎
+                ctx.fillStyle = '#34D399';
+                ctx.beginPath();
+                ctx.moveTo(0, -18);
+                ctx.lineTo(-24, 8);
+                ctx.lineTo(24, 8);
+                ctx.closePath();
+                ctx.fill();
+
+                // 중간층 잎
+                ctx.fillStyle = '#6EE7B7';
+                ctx.beginPath();
+                ctx.moveTo(0, -32);
+                ctx.lineTo(-19, -6);
+                ctx.lineTo(19, -6);
+                ctx.closePath();
+                ctx.fill();
+
+                // 꼭대기 눈 모자
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.moveTo(0, -34);
+                ctx.lineTo(-10, -19);
+                ctx.quadraticCurveTo(0, -15, 10, -19);
+                ctx.closePath();
+                ctx.fill();
+
+            } else if (obs.type === 'snowman') {
+                // 2. 빨간 양동이 모자를 쓴 귀여운 눈사람
+                // 아랫몸통
+                ctx.fillStyle = '#FFFFFF';
+                ctx.strokeStyle = '#BAE6FD';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, 4, 18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 파스텔 민트 목도리
+                ctx.fillStyle = '#38BDF8';
+                ctx.beginPath();
+                ctx.roundRect(-13, -10, 26, 6, 3);
+                ctx.fill();
+
+                // 머리
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(0, -18, 13, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 눈 & 당근 코
+                ctx.fillStyle = '#334155';
+                ctx.beginPath();
+                ctx.arc(-4.5, -20, 2, 0, Math.PI * 2);
+                ctx.arc(4.5, -20, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#FB923C';
+                ctx.beginPath();
+                ctx.moveTo(0, -18);
+                ctx.lineTo(9, -16);
+                ctx.lineTo(0, -14);
+                ctx.closePath();
+                ctx.fill();
+
+                // 핑크 양동이 모자
+                ctx.fillStyle = '#F472B6';
+                ctx.beginPath();
+                ctx.roundRect(-8, -38, 16, 11, 2);
+                ctx.fill();
+
+            } else if (obs.type === 'iceRock') {
+                // 3. 반짝이는 파스텔 크리스탈 얼음 바위
+                ctx.fillStyle = '#7DD3FC';
+                ctx.beginPath();
+                ctx.moveTo(-22, 12);
+                ctx.lineTo(-14, -14);
+                ctx.lineTo(0, -24);
+                ctx.lineTo(16, -12);
+                ctx.lineTo(22, 12);
+                ctx.closePath();
+                ctx.fill();
+
+                // 밝은 빙하 하이라이트 면
+                ctx.fillStyle = '#BAE6FD';
+                ctx.beginPath();
+                ctx.moveTo(-14, -14);
+                ctx.lineTo(0, -24);
+                ctx.lineTo(4, 12);
+                ctx.lineTo(-22, 12);
+                ctx.closePath();
+                ctx.fill();
+
+                // 반짝이 흰색 엣지
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(-12, -11);
+                ctx.lineTo(0, -20);
+                ctx.lineTo(12, -10);
+                ctx.stroke();
+
+            } else if (obs.type === 'sign') {
+                // 4. 경고 표지판
+                ctx.fillStyle = '#B45309';
+                ctx.fillRect(-3.5, -6, 7, 22);
+
+                // 노란 마름모 표지판
+                ctx.save();
+                ctx.translate(0, -16);
+                ctx.rotate(Math.PI / 4);
+                ctx.fillStyle = '#FDE047';
+                ctx.strokeStyle = '#F59E0B';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.roundRect(-13, -13, 26, 26, 4);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+
+                // 느낌표
+                ctx.fillStyle = '#B45309';
+                ctx.font = 'bold 18px "Jua", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('!', 0, -15);
+            }
+
+            ctx.restore();
+        }
+
+        // 반짝이는 황금 물고기 아이템 그리기
+        function drawFish(fish) {
+            ctx.save();
+            const bobY = Math.sin(fish.bobPhase) * 4;
+            ctx.translate(fish.x, fish.y + bobY);
+
+            // 반짝이는 후광
+            const glowRadius = 24 + Math.sin(fish.bobPhase * 1.5) * 3;
+            const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, glowRadius);
+            glow.addColorStop(0, 'rgba(253, 224, 71, 0.75)');
+            glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 살짝 기울어진 물고기 몸체
+            ctx.rotate(-0.25 + Math.sin(fish.bobPhase) * 0.12);
+
+            // 꼬리지느러미
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.moveTo(11, 0);
+            ctx.lineTo(21, -8);
+            ctx.lineTo(19, 0);
+            ctx.lineTo(21, 8);
+            ctx.closePath();
+            ctx.fill();
+
+            // 물고기 몸통
+            ctx.fillStyle = '#FBBF24';
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(-2, 0, 14, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 귀여운 눈
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(-8, -2, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 8. 메인 애니메이션 루프 (window.onload 이후 안전하게 시작)
+         * ============================================================================
+         */
+        let lastTime = 0;
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            // 탭 전환 후 복귀 시 프레임 델타 폭주 방지 (최대 0.05초 제한)
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
